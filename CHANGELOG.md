@@ -16,6 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - align .github files and scripts with the template (#109)
 - keep approvals on develop when a PR branch is updated (#108)
 
+## [1.0.6] - 2026-12-02
+
+### Fixed
+
+- add WCCOAui -runas-os-root when running as root (#100)
+
+### Changed
+
+- deps-dev(deps-dev): bump typescript-eslint from 8.73.0 to 8.74.0 (#106)
+- deps-dev(deps-dev): bump @types/node (#104)
+- bump @winccoa-tools-pack/npm-winccoa-core (#105)
+
 ## [1.0.5] - 2026-11-26
 
 ### Fixed
