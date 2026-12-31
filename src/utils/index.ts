@@ -71,6 +71,10 @@ export function containsStderrErrors(stderr: string): boolean {
     const lines = stderr.split('\n');
 
     for (const line of lines) {
+        if (/,\s*CTRL,\s*(WARNING|SEVERE|FATAL),/i.test(line)) {
+            return true;
+        }
+
         // Skip lines that match exclusion patterns
         if (STDERR_EXCLUDE_PATTERNS.some((pattern) => pattern.test(line))) {
             continue;

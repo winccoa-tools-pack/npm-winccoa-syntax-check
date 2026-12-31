@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 import { parseArgs } from '../../src/cli';
 import { SyntaxCheckMode } from '../../src/types';
@@ -67,9 +71,49 @@ test('parseArgs: rejects missing config path', () => {
         ]);
 
         assert.equal(parsed, null);
-        assert.match(stderr, /config.*required/i);
+        assert.match(stderr, /exactly one of --config or --project/i);
     } finally {
         process.stderr.write = originalWrite;
+    }
+});
+
+test('parseArgs: supports an unregistered project and repeated sub-project paths', () => {
+    const parsed = parseArgs([
+        'node', 'cli.ts', '-v', '3.20', '--project', 'project',
+        '--sub-project-path', 'sub1', '--sub-project-path', 'sub2',
+    ]);
+
+    assert.ok(parsed);
+    assert.equal(parsed.projectPath, 'project');
+    assert.deepEqual(parsed.subProjectPaths, ['sub1', 'sub2']);
+});
+
+test('parseArgs: rejects conflicting project and config options', () => {
+    assert.equal(parseArgs([
+        'node', 'cli.ts', '-v', '3.20', '--project', 'project', '--config', 'config/config',
+    ]), null);
+});
+
+test('parseArgs: rejects sub-projects without a temporary project', () => {
+    assert.equal(parseArgs([
+        'node', 'cli.ts', '-v', '3.20', '--config', 'config/config', '--sub-project-path', 'sub',
+    ]), null);
+});
+
+test('CLI reports execution errors separately from syntax results', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'syntax-report-test-'));
+    try {
+        const report = path.join(dir, 'report.json');
+        const run = spawnSync(process.execPath, [
+            '--import', 'tsx', 'src/cli.ts', '-v', '3.20',
+            '--project', path.join(dir, 'missing'), '--report-file', report,
+        ], { encoding: 'utf8' });
+        assert.equal(run.status, 2, run.stderr);
+        const parsed = JSON.parse(fs.readFileSync(report, 'utf8'));
+        assert.equal(parsed.status, 'error');
+        assert.match(parsed.message, /ENOENT/);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 });
 

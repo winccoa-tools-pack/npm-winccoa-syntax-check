@@ -63,3 +63,10 @@ createPlatformOpenGLContext warning`;
     assert.equal(containsStderrErrors(qtOnly), false);
 });
 
+test('containsStderrErrors: does not suppress CTRL errors mentioning OpenGL', () => {
+    assert.equal(
+        containsStderrErrors('WCCOAui (0), now, CTRL, WARNING, 6/ctrl, Unknown function OpenGL'),
+        true,
+    );
+});
+
