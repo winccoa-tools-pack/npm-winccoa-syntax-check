@@ -13,6 +13,10 @@
       "require": "./dist/cjs/index.js",
       "types": "./dist/index.d.ts"
     },
+    "./cli": {
+      "import": "./dist/esm/cli.js",
+      "require": "./dist/cjs/cli.js"
+    },
     "./utils/*": {
       "import": "./dist/esm/utils/*.js",
       "require": "./dist/cjs/utils/*.js",

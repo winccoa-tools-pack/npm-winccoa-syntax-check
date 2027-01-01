@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
+import { writeFileSync } from 'node:fs';
 import { SyntaxChecker } from './syntax-checker';
+import { checkUnregisteredProject } from './project-syntax-check';
 import { SyntaxCheckMode } from './types';
-import type { SyntaxCheckOptions } from './types';
+import type { SyntaxCheckResult } from './types';
 
 /**
  * CLI exit codes.
@@ -23,7 +25,10 @@ function printUsage(): void {
             '',
             'Options:',
             '  -v, --version <ver>   WinCC OA version (e.g. 3.20)  [required]',
-            '  -c, --config <path>   WinCC OA project config file  [required]',
+            '  -c, --config <path>   Existing WinCC OA project config file',
+            '      --project-path <path>  Unregistered project; create a temporary config',
+            '      --sub-project-path <path>  Sub-project path (repeatable with --project-path)',
+            '      --report-file <path>  Write a JSON execution report',
             '  -m, --mode <mode>     Check mode: all, scripts, panels (default: all)',
             '  -i, --integrity       Add integrity check',
             '  -s, --scripts <path>  Start path for scripts',
@@ -46,7 +51,10 @@ function printUsage(): void {
  */
 interface ParsedArgs {
     version: string;
-    configPath: string;
+    configPath?: string;
+    projectPath?: string;
+    subProjectPaths: string[];
+    reportFile?: string;
     mode: SyntaxCheckMode;
     integrity: boolean;
     scriptsPath?: string;
@@ -64,6 +72,9 @@ function parseArgs(argv: string[]): ParsedArgs | null {
 
     let version = '';
     let configPath = '';
+    let projectPath = '';
+    const subProjectPaths: string[] = [];
+    let reportFile: string | undefined;
     let mode: SyntaxCheckMode = SyntaxCheckMode.ALL;
     let integrity = false;
     let scriptsPath: string | undefined;
@@ -82,6 +93,25 @@ function parseArgs(argv: string[]): ParsedArgs | null {
             case '-c':
             case '--config':
                 configPath = args[++i] ?? '';
+                break;
+            case '--project-path':
+                projectPath = args[++i] ?? '';
+                break;
+            case '--sub-project-path': {
+                const subProject = args[++i] ?? '';
+                if (!subProject || subProject.startsWith('-')) {
+                    process.stderr.write('Error: --sub-project-path requires a path.\n');
+                    return null;
+                }
+                subProjectPaths.push(subProject);
+                break;
+            }
+            case '--report-file':
+                reportFile = args[++i];
+                if (!reportFile || reportFile.startsWith('-')) {
+                    process.stderr.write('Error: --report-file requires a path.\n');
+                    return null;
+                }
                 break;
             case '-m':
             case '--mode': {
@@ -135,12 +165,28 @@ function parseArgs(argv: string[]): ParsedArgs | null {
         return null;
     }
 
-    if (!configPath) {
-        process.stderr.write('Error: Project config path is required (-c / --config).\n');
+    if ((!configPath && !projectPath) || (configPath && projectPath)) {
+        process.stderr.write('Error: Supply exactly one of --config or --project-path.\n');
         return null;
     }
 
-    return { version, configPath, mode, integrity, scriptsPath, panelsPath, timeout };
+    if (subProjectPaths.length && !projectPath) {
+        process.stderr.write('Error: --sub-project-path requires --project-path.\n');
+        return null;
+    }
+
+    return {
+        version,
+        configPath: configPath || undefined,
+        projectPath: projectPath || undefined,
+        subProjectPaths,
+        reportFile,
+        mode,
+        integrity,
+        scriptsPath,
+        panelsPath,
+        timeout,
+    };
 }
 
 /**
@@ -155,9 +201,8 @@ async function main(): Promise<void> {
         return;
     }
 
-    const options: SyntaxCheckOptions = {
+    const options = {
         version: parsed.version,
-        configPath: parsed.configPath,
         mode: parsed.mode,
         integrity: parsed.integrity,
         scriptsPath: parsed.scriptsPath,
@@ -170,27 +215,60 @@ async function main(): Promise<void> {
 
     process.stderr.write(`Running syntax check: ${modeLabel}${integrityLabel}\n`);
 
+    let result: SyntaxCheckResult;
     try {
-        const checker = new SyntaxChecker();
-        const result = await checker.check(options);
-
-        if (result.stdout) {
-            process.stdout.write(result.stdout);
-        }
-        if (result.stderr) {
-            process.stderr.write(result.stderr);
-        }
-
-        if (result.success) {
-            process.stderr.write('Syntax check passed.\n');
-            process.exitCode = EXIT_OK;
+        if (parsed.projectPath) {
+            result = await checkUnregisteredProject({
+                ...options,
+                projectPath: parsed.projectPath,
+                subProjectPaths: parsed.subProjectPaths,
+            });
+        } else if (parsed.configPath) {
+            result = await new SyntaxChecker().check({ ...options, configPath: parsed.configPath });
         } else {
-            process.stderr.write(`Syntax check failed with exit code ${result.exitCode}.\n`);
-            process.exitCode = EXIT_SYNTAX_ERROR;
+            throw new Error('Supply exactly one of --config or --project-path.');
         }
     } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
+        if (parsed.reportFile) {
+            try {
+                writeFileSync(
+                    parsed.reportFile,
+                    JSON.stringify({ schemaVersion: 1, status: 'error', message }),
+                );
+            } catch (reportError) {
+                process.stderr.write(`Error writing report: ${String(reportError)}\n`);
+            }
+        }
         process.stderr.write(`Error: ${message}\n`);
+        process.exitCode = EXIT_SYNTAX_ERROR;
+        return;
+    }
+
+    if (parsed.reportFile) {
+        try {
+            writeFileSync(
+                parsed.reportFile,
+                JSON.stringify({ schemaVersion: 1, status: 'completed', result }),
+            );
+        } catch (error) {
+            process.stderr.write(`Error writing report: ${String(error)}\n`);
+            process.exitCode = EXIT_SYNTAX_ERROR;
+            return;
+        }
+    }
+    if (result.stdout) {
+        process.stdout.write(result.stdout);
+    }
+    if (result.stderr) {
+        process.stderr.write(result.stderr);
+    }
+
+    if (result.success) {
+        process.stderr.write('Syntax check passed.\n');
+        process.exitCode = EXIT_OK;
+    } else {
+        process.stderr.write(`Syntax check failed with exit code ${result.exitCode}.\n`);
         process.exitCode = EXIT_SYNTAX_ERROR;
     }
 }
