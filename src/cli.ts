@@ -26,8 +26,8 @@ function printUsage(): void {
             'Options:',
             '  -v, --version <ver>   WinCC OA version (e.g. 3.20)  [required]',
             '  -c, --config <path>   Existing WinCC OA project config file',
-            '      --project <path>  Unregistered project; create a temporary config',
-            '      --sub-project-path <path>  Sub-project path (repeatable with --project)',
+            '      --project-path <path>  Unregistered project; create a temporary config',
+            '      --sub-project-path <path>  Sub-project path (repeatable with --project-path)',
             '      --report-file <path>  Write a JSON execution report',
             '  -m, --mode <mode>     Check mode: all, scripts, panels (default: all)',
             '  -i, --integrity       Add integrity check',
@@ -94,7 +94,7 @@ function parseArgs(argv: string[]): ParsedArgs | null {
             case '--config':
                 configPath = args[++i] ?? '';
                 break;
-            case '--project':
+            case '--project-path':
                 projectPath = args[++i] ?? '';
                 break;
             case '--sub-project-path': {
@@ -166,12 +166,12 @@ function parseArgs(argv: string[]): ParsedArgs | null {
     }
 
     if ((!configPath && !projectPath) || (configPath && projectPath)) {
-        process.stderr.write('Error: Supply exactly one of --config or --project.\n');
+        process.stderr.write('Error: Supply exactly one of --config or --project-path.\n');
         return null;
     }
 
     if (subProjectPaths.length && !projectPath) {
-        process.stderr.write('Error: --sub-project-path requires --project.\n');
+        process.stderr.write('Error: --sub-project-path requires --project-path.\n');
         return null;
     }
 
@@ -226,7 +226,7 @@ async function main(): Promise<void> {
         } else if (parsed.configPath) {
             result = await new SyntaxChecker().check({ ...options, configPath: parsed.configPath });
         } else {
-            throw new Error('Supply exactly one of --config or --project.');
+            throw new Error('Supply exactly one of --config or --project-path.');
         }
     } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);

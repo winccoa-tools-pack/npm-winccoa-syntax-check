@@ -71,7 +71,7 @@ test('parseArgs: rejects missing config path', () => {
         ]);
 
         assert.equal(parsed, null);
-        assert.match(stderr, /exactly one of --config or --project/i);
+        assert.match(stderr, /exactly one of --config or --project-path/i);
     } finally {
         process.stderr.write = originalWrite;
     }
@@ -79,7 +79,7 @@ test('parseArgs: rejects missing config path', () => {
 
 test('parseArgs: supports an unregistered project and repeated sub-project paths', () => {
     const parsed = parseArgs([
-        'node', 'cli.ts', '-v', '3.20', '--project', 'project',
+        'node', 'cli.ts', '-v', '3.20', '--project-path', 'project',
         '--sub-project-path', 'sub1', '--sub-project-path', 'sub2',
     ]);
 
@@ -90,8 +90,12 @@ test('parseArgs: supports an unregistered project and repeated sub-project paths
 
 test('parseArgs: rejects conflicting project and config options', () => {
     assert.equal(parseArgs([
-        'node', 'cli.ts', '-v', '3.20', '--project', 'project', '--config', 'config/config',
+        'node', 'cli.ts', '-v', '3.20', '--project-path', 'project', '--config', 'config/config',
     ]), null);
+});
+
+test('parseArgs: rejects the ambiguous --project option', () => {
+    assert.equal(parseArgs(['node', 'cli.ts', '-v', '3.20', '--project', 'project']), null);
 });
 
 test('parseArgs: rejects sub-projects without a temporary project', () => {
@@ -106,7 +110,7 @@ test('CLI reports execution errors separately from syntax results', () => {
         const report = path.join(dir, 'report.json');
         const run = spawnSync(process.execPath, [
             '--import', 'tsx', 'src/cli.ts', '-v', '3.20',
-            '--project', path.join(dir, 'missing'), '--report-file', report,
+            '--project-path', path.join(dir, 'missing'), '--report-file', report,
         ], { encoding: 'utf8' });
         assert.equal(run.status, 2, run.stderr);
         const parsed = JSON.parse(fs.readFileSync(report, 'utf8'));

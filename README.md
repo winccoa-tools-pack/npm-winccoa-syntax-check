@@ -25,15 +25,6 @@ reusable libraries, and VS Code extensions for WinCC OA engineers.
 ## 📦 Installation
 
 ```shell
-
-The temporary-project integration test is opt-in and needs an installed
-WinCC OA version. It registers only its own temporary project and removes it
-afterward:
-
-```powershell
-$env:WINCCOA_SYNTAX_TEST_VERSION = '3.20'
-node --import tsx --test test/integration/unregistered-project.test.ts
-```shell
 npm install @winccoa-tools-pack/npm-winccoa-syntax-check
 ```
 
@@ -56,14 +47,14 @@ winccoa-syntax-check -v 3.20 -c ./config/config -m panels -i
 winccoa-syntax-check -v 3.20 -c ./config/config -m scripts -s libs/
 
 # Check an unregistered project, with optional sub-project search paths
-winccoa-syntax-check -v 3.20 --project ./MyProject \
+winccoa-syntax-check -v 3.20 --project-path ./MyProject \
   --sub-project-path ./SubProject -m scripts
 
 # Options:
 #   -v, --version <ver>   WinCC OA version (e.g. 3.20)  [required]
 #   -c, --config <path>   Existing WinCC OA project config file
-#       --project <path>  Unregistered project (instead of --config)
-#       --sub-project-path <path>  Sub-project path; repeatable with --project
+#       --project-path <path>  Unregistered project (instead of --config)
+#       --sub-project-path <path>  Sub-project path; repeatable with --project-path
 #       --report-file <path>  Write a JSON execution report
 #   -m, --mode <mode>     Check mode: all, scripts, panels (default: all)
 #   -i, --integrity       Add integrity check
@@ -80,7 +71,7 @@ winccoa-syntax-check -v 3.20 --project ./MyProject \
 
 ### Unregistered projects
 
-`--project` creates `config/config` in the project temporarily, runs the
+`--project-path` creates `config/config` in the project temporarily, runs the
 UI manager with `-autofreg`, unregisters the project and removes the config.
 It refuses to run if a config already exists or a registered project has the
 same name or path. It never replaces an existing registration. Sub-project
@@ -102,6 +93,15 @@ registration. WinCC OA may create other files, such as logs, in the project.
 API fields. An execution failure has `status: "error"` and `message`. The file
 is overwritten if it already exists; its parent directory must exist. The
 report distinguishes execution failures from a completed check with findings.
+
+The temporary-project integration test is opt-in and needs an installed
+WinCC OA version. It registers only its own temporary project and removes it
+afterward:
+
+```powershell
+$env:WINCCOA_SYNTAX_TEST_VERSION = '3.20'
+node --import tsx --test test/integration/unregistered-project.test.ts
+```
 
 ## 🧩 Usage (API)
 
